@@ -50,10 +50,10 @@ if(speaking){speakLvl*=.9;v=Math.max(v,speakLvl,.25+.2*Math.sin(clk.getElapsedTi
 
 const $=id=>document.getElementById(id),ST=t=>$('st').textContent=t;
 let unlocked=false;function unlock(){if(unlocked)return;const u=new SpeechSynthesisUtterance(' ');u.volume=0;speechSynthesis.speak(u);unlocked=true}
-['load','mic','q'].forEach(id=>$(id).addEventListener('touchend',unlock));document.addEventListener('click',unlock);
+
 function voz(){const v=speechSynthesis.getVoices();return v.find(x=>x.lang==='es-ES')||v.find(x=>x.lang.startsWith('es'))}
 let engine=null;const hist=[{role:'system',content:'Eres Jarvis, el asistente personal de Guillermo. Responde siempre en español de España, en una o dos frases cortas, con un tono elegante y algo de humor, como el Jarvis de Iron Man.'}];
-$('load').onclick=async()=>{
+$('load').onclick=async()=>{unlock();
  if(!navigator.gpu){ST('TU SAFARI NO TIENE WEBGPU');$('out').textContent='Este iPhone o esta versión de iOS no puede ejecutar la IA en el navegador. Actualiza iOS y vuelve a probar.';return}
  try{ST('DESCARGANDO IA...');const webllm=await import('https://esm.run/@mlc-ai/web-llm');
  engine=await webllm.CreateMLCEngine('Qwen2.5-0.5B-Instruct-q4f16_1-MLC',{initProgressCallback:p=>{$('out').textContent=Math.round((p.progress||0)*100)+'% · '+(p.text||'').slice(0,80)}});
