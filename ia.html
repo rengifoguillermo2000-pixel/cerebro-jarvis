@@ -70,10 +70,11 @@ header .clk{font-size:12px;color:var(--c)}
  <div id="ctl"><button id="talk" class="mono">HABLAR</button><form id="f"><input id="q" placeholder="Escribe a Jarvis…" autocomplete="off"><button>➤</button></form><button id="cfg">⚙︎</button></div>
 </div>
 <button id="load" class="mono">INICIAR JARVIS</button>
-<div id="set"><b>Voz de Jarvis</b><select id="vSel"></select>
- Tono <input id="vPitch" type="range" min="0.5" max="1.3" step="0.05"> Velocidad <input id="vRate" type="range" min="0.7" max="1.4" step="0.05">
- <p>Safari solo deja usar las voces que trae el iPhone de serie. Las voces mejoradas que descargas en Ajustes no aparecen en las webs.</p>
- <button id="vTest">Probar</button> <button id="vClose">Cerrar</button></div>
+<div id="set"><b>Voz</b><select id="vMode"><option value="piper">Piper (Jarvis)</option><option value="ios">iPhone</option></select>
+ <div id="iosOpts"><select id="vSel"></select>Tono <input id="vPitch" type="range" min="0.5" max="1.3" step="0.05"> Velocidad <input id="vRate" type="range" min="0.7" max="1.4" step="0.05">
+ <p>Safari solo deja usar las voces que trae el iPhone de serie.</p></div>
+ <p id="vInfo">Piper es una voz masculina que se genera dentro de tu iPhone. Se descarga una vez (unos 63 MB).</p>
+ <button id="vTest">Probar voz</button> <button id="vClose">Cerrar</button></div>
 
 <script type="importmap">{"imports":{"three":"https://unpkg.com/three@0.160.0/build/three.module.js"}}</script>
 <script type="module">
@@ -108,7 +109,7 @@ g.rotation.x=.15;
 /* ---------- ESTADO VOZ ---------- */
 let lvl=0,speakLvl=0,speaking=false,listening=false,thinking=false;
 const clk=new THREE.Clock();
-function target(){const t=clk.getElapsedTime();if(speaking){speakLvl*=.9;return Math.max(speakLvl,.3+.25*Math.sin(t*13))}if(listening)return .12+.08*Math.sin(t*5);if(thinking)return .08+.06*Math.sin(t*20);return 0}
+function target(){const t=clk.getElapsedTime();if(src)return audioLvl();if(speaking){speakLvl*=.9;return Math.max(speakLvl,.3+.25*Math.sin(t*13))}if(listening)return .12+.08*Math.sin(t*5);if(thinking)return .08+.06*Math.sin(t*20);return 0}
 const wv=$('wave').getContext('2d');
 function drawWave(t){wv.clearRect(0,0,440,68);const n=44;for(let i=0;i<n;i++){const d=Math.abs(i-n/2)/(n/2),h=2+(lvl*30+3)*(1-d)*(.5+.5*Math.sin(t*12+i*1.7));wv.fillStyle=`rgba(56,200,255,${.35+.6*(1-d)})`;wv.fillRect(i*10+3,34-h,3,h*2)}}
 let fr=0,last=performance.now();
@@ -133,27 +134,49 @@ $('clima').onclick=()=>{$('cD').textContent='Buscando…';navigator.geolocation.
  $('cD').innerHTML=(W[cu.weather_code]||'—')+'<br>Humedad '+cu.relative_humidity_2m+'% · Viento '+Math.round(cu.wind_speed_10m)+' km/h'}catch(e){$('cD').textContent='No se pudo cargar'}},()=>{$('cD').textContent='Sin permiso de ubicación'})};
 /* ---------- VOZ (TTS) ---------- */
 const MALE=/jorge|diego|juan|carlos|enrique|pablo|reed|eddy|rocko|grandpa|abuelo/i;
-let voices=[],vCfg=JSON.parse(localStorage.getItem('jv')||'{}');vCfg.pitch??=.85;vCfg.rate??=1.0;
+const PIPER_ID='es_ES-davefx-medium';
+let voices=[],vCfg=JSON.parse(localStorage.getItem('jv')||'{}');vCfg.pitch??=.85;vCfg.rate??=1.0;vCfg.mode??='piper';
 function loadVoices(){voices=speechSynthesis.getVoices().filter(v=>v.lang.toLowerCase().startsWith('es'));const sel=$('vSel');sel.innerHTML='';
- voices.forEach((v,i)=>{const o=document.createElement('option');o.value=v.name;o.textContent=v.name+' ('+v.lang+')';sel.appendChild(o)});
+ voices.forEach(v=>{const o=document.createElement('option');o.value=v.name;o.textContent=v.name+' ('+v.lang+')';sel.appendChild(o)});
  if(!vCfg.name){const m=voices.find(v=>v.lang==='es-ES'&&MALE.test(v.name))||voices.find(v=>MALE.test(v.name))||voices.find(v=>v.lang==='es-ES')||voices[0];if(m)vCfg.name=m.name}
- if(vCfg.name)sel.value=vCfg.name;$('vPitch').value=vCfg.pitch;$('vRate').value=vCfg.rate}
+ if(vCfg.name)sel.value=vCfg.name;$('vPitch').value=vCfg.pitch;$('vRate').value=vCfg.rate;$('vMode').value=vCfg.mode;$('iosOpts').style.display=vCfg.mode==='ios'?'block':'none'}
 loadVoices();speechSynthesis.onvoiceschanged=loadVoices;setTimeout(loadVoices,800);
-function saveV(){vCfg.name=$('vSel').value;vCfg.pitch=+$('vPitch').value;vCfg.rate=+$('vRate').value;localStorage.setItem('jv',JSON.stringify(vCfg))}
-['vSel','vPitch','vRate'].forEach(id=>$(id).onchange=saveV);
+function saveV(){vCfg.mode=$('vMode').value;vCfg.name=$('vSel').value;vCfg.pitch=+$('vPitch').value;vCfg.rate=+$('vRate').value;localStorage.setItem('jv',JSON.stringify(vCfg));$('iosOpts').style.display=vCfg.mode==='ios'?'block':'none';if(vCfg.mode==='piper')initPiper()}
+['vMode','vSel','vPitch','vRate'].forEach(id=>$(id).onchange=saveV);
 $('cfg').onclick=()=>{loadVoices();$('set').style.display='block'};$('vClose').onclick=()=>$('set').style.display='none';
-$('vTest').onclick=()=>{saveV();speechSynthesis.cancel();q=[];speakNow('A su servicio, Guillermo. Todos los sistemas funcionan correctamente.')};
-let q=[],busy=false,onDone=null;
+$('vTest').onclick=()=>{unlock();saveV();stopAll();speakNow('¿En qué puedo ayudarte, Guillermo?')};
+/* audio para Piper: el cerebro sigue la voz real */
+let actx=null,an=null,abuf=null,src=null;
+function ensureAudio(){if(!actx){actx=new (window.AudioContext||window.webkitAudioContext)();an=actx.createAnalyser();an.fftSize=512;abuf=new Uint8Array(an.fftSize);an.connect(actx.destination)}if(actx.state!=='running')actx.resume();return actx}
+function audioLvl(){if(!an||!src)return 0;an.getByteTimeDomainData(abuf);let q2=0;for(const b of abuf){const d=(b-128)/128;q2+=d*d}return Math.min(1,Math.sqrt(q2/abuf.length)*5)}
+let piper=null,piperReady=null;
+function initPiper(){if(piperReady)return piperReady;
+ piperReady=(async()=>{const m=await import('https://esm.sh/@mintplex-labs/piper-tts-web@1.0.5?deps=onnxruntime-web@1.18.0');
+  const st=await m.stored().catch(()=>[]);
+  if(!st.includes(PIPER_ID)){await m.download(PIPER_ID,p=>{if(p.total){const v=Math.round(p.loaded/p.total*100);$('vInfo').textContent='Descargando voz de Jarvis… '+v+'% (unos 63 MB, solo la primera vez)';if(!engine)$('out').textContent=$('vInfo').textContent}})}
+  piper=await m.TtsSession.create({voiceId:PIPER_ID});$('vInfo').textContent='Voz de Jarvis lista.';return piper})().catch(e=>{piperReady=null;$('vInfo').textContent='La voz Piper falló ('+e.message+'). Uso la del iPhone.';vCfg.mode='ios';throw e});
+ return piperReady}
+let chain=Promise.resolve();
+async function synth(t){await initPiper();const blob=await piper.predict(t);const ab=await blob.arrayBuffer();return await new Promise((res,rej)=>ensureAudio().decodeAudioData(ab,res,rej))}
+let q=[],busy=false,onDone=null,gen=0;
 function utt(t){const u=new SpeechSynthesisUtterance(t);u.lang='es-ES';const v=voices.find(x=>x.name===vCfg.name);if(v){u.voice=v;u.lang=v.lang}u.pitch=vCfg.pitch;u.rate=vCfg.rate;return u}
-function pump(){if(busy)return;const t=q.shift();if(t===undefined){if(!thinking){speaking=false;const f=onDone;onDone=null;f&&f()}return}
- busy=true;speaking=true;ST('HABLANDO…');const u=utt(t);u.onboundary=()=>{speakLvl=1};u.onend=u.onerror=()=>{busy=false;pump()};speechSynthesis.speak(u)}
-function speakNow(t){q.push(t);pump()}
-let unlocked=false;function unlock(){if(unlocked)return;const u=new SpeechSynthesisUtterance(' ');u.volume=0;speechSynthesis.speak(u);unlocked=true}
+function finish(){if(!thinking){speaking=false;const f=onDone;onDone=null;f&&f()}}
+async function pump(){if(busy)return;const it=q.shift();if(it===undefined){finish();return}
+ busy=true;speaking=true;ST('HABLANDO…');const my=gen;
+ if(it.p){let buf=null;try{buf=await it.p}catch(e){}
+  if(my!==gen){return}
+  if(!buf){const u=utt(it.t);u.onend=u.onerror=()=>{busy=false;pump()};speechSynthesis.speak(u);return}
+  src=ensureAudio().createBufferSource();src.buffer=buf;src.connect(an);src.onended=()=>{src=null;if(my!==gen)return;busy=false;pump()};src.start()}
+ else{const u=utt(it.t);u.onboundary=()=>{speakLvl=1};u.onend=u.onerror=()=>{if(my!==gen)return;busy=false;pump()};speechSynthesis.speak(u)}}
+function speakNow(t){if(vCfg.mode==='piper'){const p=chain.then(()=>synth(t));chain=p.catch(()=>{});q.push({t,p})}else q.push({t});pump()}
+function stopAll(){gen++;q=[];busy=false;speaking=false;chain=Promise.resolve();speechSynthesis.cancel();try{src&&src.stop()}catch(e){}src=null}
+let unlocked=false;function unlock(){ensureAudio();if(unlocked)return;const u=new SpeechSynthesisUtterance(' ');u.volume=0;speechSynthesis.speak(u);
+ const b=actx.createBuffer(1,1,22050),sN=actx.createBufferSource();sN.buffer=b;sN.connect(actx.destination);sN.start();unlocked=true}
 /* ---------- IA ---------- */
 let engine=null;const SYS={role:'system',content:'Eres JARVIS, el mayordomo digital de Guillermo, al estilo del Jarvis de Iron Man: educado, sereno y con un toque de ironía. Responde en español de España, en una o dos frases cortas. No uses listas ni emojis.'};
 let hist=[];
 function setIA(p,t){$('bIA').style.width=p+'%';$('tIA').textContent=t}
-$('load').onclick=async()=>{unlock();
+$('load').onclick=async()=>{unlock();if(vCfg.mode==='piper')initPiper().catch(()=>{});
  if(!navigator.gpu){$('out').textContent='Este Safari no tiene WebGPU, así que la IA no puede funcionar aquí. Actualiza iOS y vuelve a probar.';return}
  $('load').style.display='none';ST('CARGANDO IA…');
  try{const webllm=await import('https://esm.run/@mlc-ai/web-llm');
@@ -186,6 +209,6 @@ function listen(){if(!convo)return;if(!SR){$('out').textContent='Tu Safari no de
  try{rec.start()}catch(e){$('out').textContent='Pulsa HABLAR para seguir.';stopConvo()}}
 function stopConvo(){convo=false;$('talk').classList.remove('on');$('talk').textContent='HABLAR';try{rec&&rec.abort()}catch(e){}listening=false;if(!speaking)ST('EN ESPERA')}
 $('talk').onclick=()=>{if(!engine){$('out').textContent='Primero pulsa «INICIAR JARVIS».';return}
- if(convo){stopConvo();speechSynthesis.cancel();q=[];busy=false;speaking=false;return}
- convo=true;fails=0;$('talk').classList.add('on');$('talk').textContent='PARAR';speechSynthesis.cancel();q=[];busy=false;listen()};
+ if(convo){stopConvo();stopAll();return}
+ convo=true;fails=0;$('talk').classList.add('on');$('talk').textContent='PARAR';stopAll();ensureAudio();listen()};
 </script></body></html>
