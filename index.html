@@ -1,0 +1,58 @@
+<!DOCTYPE html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Cerebro Jarvis</title><style>html,body{margin:0;height:100%;background:#050a1a;overflow:hidden}canvas{display:block}
+#t{position:fixed;top:24px;width:100%;text-align:center;color:#7fd8ff;font:300 14px/1 -apple-system,sans-serif;letter-spacing:.35em}#st{position:fixed;bottom:110px;width:100%;text-align:center;color:#5fbfff;font:300 12px -apple-system,sans-serif;letter-spacing:.3em}
+#b{position:fixed;bottom:40px;width:100%;display:flex;gap:12px;justify-content:center}
+#b button{background:rgba(0,120,255,.12);color:#9fdcff;border:1px solid #1e6fb3;border-radius:22px;padding:12px 18px;font:14px -apple-system,sans-serif}</style></head>
+<body><div id="t">J A R V I S</div><div id="st"></div><div id="b"><button id="talk">Jarvis habla</button><button id="mic">Usar mi voz</button></div>
+<script type="importmap">{"imports":{"three":"https://unpkg.com/three@0.160.0/build/three.module.js"}}</script>
+<script type="module">
+import * as THREE from 'three';
+const r=new THREE.WebGLRenderer({antialias:true});r.setPixelRatio(Math.min(devicePixelRatio,2));r.setSize(innerWidth,innerHeight);document.body.appendChild(r.domElement);
+const s=new THREE.Scene(),c=new THREE.PerspectiveCamera(55,innerWidth/innerHeight,.1,100);c.position.set(0,0,innerWidth<innerHeight?9:6.5);
+function dot(){const cv=document.createElement('canvas');cv.width=cv.height=64;const g=cv.getContext('2d'),gr=g.createRadialGradient(32,32,0,32,32,32);gr.addColorStop(0,'rgba(255,255,255,1)');gr.addColorStop(.25,'rgba(120,210,255,.9)');gr.addColorStop(1,'rgba(0,120,255,0)');g.fillStyle=gr;g.fillRect(0,0,64,64);return new THREE.CanvasTexture(cv)}
+const tex=dot();
+// forma de cerebro
+const P=[];const rnd=(a,b)=>a+Math.random()*(b-a);
+function hemi(side,n){for(let i=0;i<n;i++){let u=Math.random()*Math.PI*2,v=Math.acos(rnd(-1,1)),k=Math.pow(Math.random(),.25);
+let x=Math.sin(v)*Math.cos(u),y=Math.cos(v),z=Math.sin(v)*Math.sin(u);
+x=Math.abs(x)*1.05*side+side*.12;y*=1.15;z*=1.55;
+y+=.12*Math.sin(z*4)+.08*Math.sin(x*6);
+if(y<-.55&&z<-.3) y=-.55+(y+.55)*.3;
+P.push(new THREE.Vector3(x*k,y*k+.2,z*k))}}
+hemi(1,800);hemi(-1,800);
+for(let i=0;i<260;i++){let u=Math.random()*Math.PI*2,v=Math.acos(rnd(-1,1));P.push(new THREE.Vector3(Math.sin(v)*Math.cos(u)*.8,Math.cos(v)*.35-.75,Math.sin(v)*Math.sin(u)*.5-1.05))}
+for(let i=0;i<140;i++){let a=Math.random()*Math.PI*2,t=Math.random();P.push(new THREE.Vector3(Math.cos(a)*.18*(1-t*.3),-.6-t*1.1,Math.sin(a)*.18-.55-t*.15))}
+const g=new THREE.Group();s.add(g);
+const pos=new Float32Array(P.length*3);P.forEach((p,i)=>p.toArray(pos,i*3));
+const pg=new THREE.BufferGeometry();pg.setAttribute('position',new THREE.BufferAttribute(pos,3));
+g.add(new THREE.Points(pg,new THREE.PointsMaterial({size:.055,map:tex,color:0x3aa8e6,transparent:true,opacity:.75,depthWrite:false,blending:THREE.AdditiveBlending})));
+// líneas
+const L=[],PR=[],d2=.3*.3;for(let i=0;i<P.length;i++){let n=0;for(let j=i+1;j<P.length&&n<4;j++){if(P[i].distanceToSquared(P[j])<d2){L.push(...P[i].toArray(),...P[j].toArray());PR.push(i,j);n++}}}
+const base=pos.slice(),ph=P.map(()=>Math.random()*6.28);
+const lg=new THREE.BufferGeometry();window._lg=lg;lg.setAttribute('position',new THREE.Float32BufferAttribute(L,3));
+g.add(new THREE.LineSegments(lg,new THREE.LineBasicMaterial({color:0x1e90ff,transparent:true,opacity:.16,blending:THREE.AdditiveBlending,depthWrite:false})));
+// nodos brillantes
+const B=[];for(let i=0;i<30;i++)B.push(...P[Math.floor(Math.random()*P.length)].toArray());
+const bg=new THREE.BufferGeometry();bg.setAttribute('position',new THREE.Float32BufferAttribute(B,3));
+const bm=new THREE.PointsMaterial({size:.14,map:tex,color:0x9fe0ff,transparent:true,depthWrite:false,blending:THREE.AdditiveBlending});g.add(new THREE.Points(bg,bm));
+// estrellas
+const S=[];for(let i=0;i<900;i++)S.push(rnd(-12,12),rnd(-12,12),rnd(-12,3));
+const sg=new THREE.BufferGeometry();sg.setAttribute('position',new THREE.Float32BufferAttribute(S,3));
+const st=new THREE.Points(sg,new THREE.PointsMaterial({size:.05,map:tex,color:0x4aa8ff,transparent:true,opacity:.7,depthWrite:false,blending:THREE.AdditiveBlending}));s.add(st);
+g.rotation.x=.15;
+
+let lvl=0,an=null,buf=null,speakLvl=0,speaking=false;
+function target(){let v=0;if(an){an.getByteTimeDomainData(buf);let q=0;for(const b of buf){const d=(b-128)/128;q+=d*d}v=Math.min(1,Math.sqrt(q/buf.length)*6)}
+if(speaking){speakLvl*=.9;v=Math.max(v,speakLvl,.25+.2*Math.sin(clk.getElapsedTime()*14))}return v}
+document.getElementById('mic').onclick=async()=>{try{const st=await navigator.mediaDevices.getUserMedia({audio:true});const ac=new (window.AudioContext||window.webkitAudioContext)();await ac.resume();an=ac.createAnalyser();an.fftSize=512;buf=new Uint8Array(an.fftSize);ac.createMediaStreamSource(st).connect(an);document.getElementById('st').textContent='ESCUCHANDO...'}catch(e){document.getElementById('st').textContent='SIN MICRÓFONO'}};
+document.getElementById('talk').onclick=()=>{const u=new SpeechSynthesisUtterance('Hola Guillermo. Soy Jarvis. Todos los sistemas están funcionando correctamente. ¿En qué puedo ayudarte?');u.lang='es-ES';u.onstart=()=>{speaking=true;document.getElementById('st').textContent='HABLANDO...'};u.onboundary=()=>{speakLvl=1};u.onend=()=>{speaking=false;document.getElementById('st').textContent=''};speechSynthesis.cancel();speechSynthesis.speak(u)};
+const clk=new THREE.Clock();
+(function a(){const t=clk.getElapsedTime();lvl+=(target()-lvl)*.25;
+const pa=pg.attributes.position.array;
+for(let i=0;i<P.length;i++){const k=i*3,x=base[k],y=base[k+1],z=base[k+2],l=Math.hypot(x,y,z)||1,w=lvl*(.12+.1*Math.sin(t*9+ph[i]));pa[k]=x+x/l*w;pa[k+1]=y+y/l*w;pa[k+2]=z+z/l*w}
+pg.attributes.position.needsUpdate=true;const la=lg.attributes.position.array;
+for(let m=0;m<PR.length;m+=2){const i=PR[m]*3,j=PR[m+1]*3,o=m*3;la[o]=pa[i];la[o+1]=pa[i+1];la[o+2]=pa[i+2];la[o+3]=pa[j];la[o+4]=pa[j+1];la[o+5]=pa[j+2]}
+lg.attributes.position.needsUpdate=true;
+g.rotation.y=t*.18;g.scale.setScalar(1+.015*Math.sin(t*1.5)+lvl*.04);bm.opacity=.35+.3*Math.sin(t*2.3)+lvl*.3;st.rotation.y=t*.01;r.render(s,c);requestAnimationFrame(a)})();
+addEventListener('resize',()=>{c.aspect=innerWidth/innerHeight;c.updateProjectionMatrix();r.setSize(innerWidth,innerHeight)});
+</script></body></html>
