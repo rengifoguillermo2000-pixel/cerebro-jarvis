@@ -49,6 +49,9 @@ function target(){let v=0;if(an){an.getByteTimeDomainData(buf);let q=0;for(const
 if(speaking){speakLvl*=.9;v=Math.max(v,speakLvl,.25+.2*Math.sin(clk.getElapsedTime()*14))}return v}
 
 const $=id=>document.getElementById(id),ST=t=>$('st').textContent=t;
+let unlocked=false;function unlock(){if(unlocked)return;const u=new SpeechSynthesisUtterance(' ');u.volume=0;speechSynthesis.speak(u);unlocked=true}
+['load','mic','q'].forEach(id=>$(id).addEventListener('touchend',unlock));document.addEventListener('click',unlock);
+function voz(){const v=speechSynthesis.getVoices();return v.find(x=>x.lang==='es-ES')||v.find(x=>x.lang.startsWith('es'))}
 let engine=null;const hist=[{role:'system',content:'Eres Jarvis, el asistente personal de Guillermo. Responde siempre en español de España, en una o dos frases cortas, con un tono elegante y algo de humor, como el Jarvis de Iron Man.'}];
 $('load').onclick=async()=>{
  if(!navigator.gpu){ST('TU SAFARI NO TIENE WEBGPU');$('out').textContent='Este iPhone o esta versión de iOS no puede ejecutar la IA en el navegador. Actualiza iOS y vuelve a probar.';return}
@@ -56,12 +59,12 @@ $('load').onclick=async()=>{
  engine=await webllm.CreateMLCEngine('Qwen2.5-0.5B-Instruct-q4f16_1-MLC',{initProgressCallback:p=>{$('out').textContent=Math.round((p.progress||0)*100)+'% · '+(p.text||'').slice(0,80)}});
  ST('IA LISTA');$('out').textContent='Listo. Escríbeme o pulsa Hablar.';$('load').style.display='none'}
  catch(e){ST('ERROR');$('out').textContent='No ha funcionado: '+e.message}};
-function say(t){const u=new SpeechSynthesisUtterance(t);u.lang='es-ES';u.onstart=()=>{speaking=true;ST('HABLANDO...')};u.onboundary=()=>{speakLvl=1};u.onend=()=>{speaking=false;ST('')};speechSynthesis.cancel();speechSynthesis.speak(u)}
+function say(t){const u=new SpeechSynthesisUtterance(t);u.lang='es-ES';const vv=voz();if(vv)u.voice=vv;u.onstart=()=>{speaking=true;ST('HABLANDO...')};u.onboundary=()=>{speakLvl=1};u.onend=()=>{speaking=false;ST('')};if(speechSynthesis.speaking)speechSynthesis.cancel();speechSynthesis.resume();speechSynthesis.speak(u)}
 async function ask(q){if(!q)return;if(!engine){$('out').textContent='Primero pulsa «Cargar IA».';return}
  hist.push({role:'user',content:q});ST('PENSANDO...');$('out').textContent='';let a='';
  try{const ch=await engine.chat.completions.create({messages:hist.slice(-9),stream:true,max_tokens:160});for await(const c of ch){a+=c.choices[0]?.delta?.content||'';$('out').textContent=a;speakLvl=.5;speaking=true}
  speaking=false;hist.push({role:'assistant',content:a});say(a)}catch(e){speaking=false;ST('ERROR');$('out').textContent=e.message}}
-$('f').onsubmit=e=>{e.preventDefault();const q=$('q').value.trim();$('q').value='';$('q').blur();ask(q)};
+$('f').onsubmit=e=>{e.preventDefault();unlock();const q=$('q').value.trim();$('q').value='';$('q').blur();ask(q)};
 $('mic').onclick=()=>{const SR=window.SpeechRecognition||window.webkitSpeechRecognition;if(!SR){$('out').textContent='Tu Safari no deja dictar aquí. Escribe abajo.';return}
  speechSynthesis.cancel();const r=new SR();r.lang='es-ES';r.interimResults=false;r.onstart=()=>{ST('ESCUCHANDO...');speaking=true;speakLvl=.4};r.onresult=e=>{speaking=false;const t=e.results[0][0].transcript;$('out').textContent='«'+t+'»';ask(t)};r.onerror=e=>{speaking=false;ST('');$('out').textContent='No te he oído ('+e.error+').'};r.onend=()=>{if(speaking&&!engine)speaking=false};r.start()};
 const clk=new THREE.Clock();
